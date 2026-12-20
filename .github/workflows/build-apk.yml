@@ -59,6 +59,12 @@ jobs:
 
       - name: Export APK
         run: |
+          DEST="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          echo "HOME=$HOME XDG_DATA_HOME=$XDG_DATA_HOME"
+          ls -la "$DEST/android_debug.apk" "$DEST/version.txt"; cat "$DEST/version.txt"; echo
+          ls "$ANDROID_HOME/build-tools"
+          sed -i "s|custom_template/debug=\"\"|custom_template/debug=\"$DEST/android_debug.apk\"|; s|custom_template/release=\"\"|custom_template/release=\"$DEST/android_release.apk\"|" export_presets.cfg
+          grep custom_template export_presets.cfg
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
