@@ -1,0 +1,65 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan export template
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" build
+          for d in /root/.local/share/godot/templates /root/.local/share/godot/export_templates; do
+            if [ -d "$d/${GODOT_VERSION}.stable" ] && [ "$d" != "$HOME/.local/share/godot/export_templates" ]; then
+              cp -r "$d/${GODOT_VERSION}.stable" "$HOME/.local/share/godot/export_templates/"
+            fi
+          done
+          ls "$HOME/.local/share/godot/export_templates"
+
+      - name: Siapkan keystore debug dan setting Android
+        run: |
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+            -keystore "$HOME/debug.keystore" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -deststoretype pkcs12
+          godot --headless --editor --quit || true
+          ES=$(ls "$HOME"/.config/godot/editor_settings-*.tres 2>/dev/null | head -1 || true)
+          if [ -z "$ES" ]; then
+            ES="$HOME/.config/godot/editor_settings-4.3.tres"
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$ES"
+          fi
+          SDK="${ANDROID_HOME:-/usr/lib/android-sdk}"
+          [ -d "$SDK" ] || SDK=/usr/lib/android-sdk
+          JAVA=$(dirname "$(dirname "$(readlink -f "$(which javac)")")")
+          echo "SDK=$SDK JAVA=$JAVA ES=$ES"
+          {
+            echo "export/android/android_sdk_path = \"$SDK\""
+            echo "export/android/java_sdk_path = \"$JAVA\""
+            echo "export/android/debug_keystore = \"$HOME/debug.keystore\""
+            echo "export/android/debug_keystore_user = \"androiddebugkey\""
+            echo "export/android/debug_keystore_pass = \"android\""
+            echo "export/android/force_system_user = false"
+            echo "export/android/shutdown_adb_on_exit = true"
+          } >> "$ES"
+
+      - name: Import project
+        run: godot --headless --import || true
+
+      - name: Export APK
+        run: |
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --export-debug "Android" build/pandai_besi.apk
+          ls -la build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pandai-besi-apk
+          path: build/*.apk
