@@ -15,13 +15,19 @@ jobs:
 
       - name: Siapkan export template
         run: |
-          mkdir -p "$HOME/.local/share/godot/export_templates" "$HOME/.config/godot" build
-          for d in /root/.local/share/godot/templates /root/.local/share/godot/export_templates; do
-            if [ -d "$d/${GODOT_VERSION}.stable" ] && [ "$d" != "$HOME/.local/share/godot/export_templates" ]; then
-              cp -r "$d/${GODOT_VERSION}.stable" "$HOME/.local/share/godot/export_templates/"
-            fi
-          done
-          ls "$HOME/.local/share/godot/export_templates"
+          DEST="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$DEST" "$HOME/.config/godot" build
+          FOUND=$(find / -type f -name android_debug.apk -not -path "*/proc/*" 2>/dev/null | head -1 || true)
+          echo "FOUND=$FOUND"
+          if [ -n "$FOUND" ]; then
+            cp -r "$(dirname "$FOUND")"/. "$DEST"/
+          else
+            echo "Template tidak ada di image, unduh dari rilis resmi Godot"
+            curl -fsSL -o /tmp/tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+            mkdir -p /tmp/tpl && unzip -q -o /tmp/tpl.tpz 'templates/android_*' 'templates/version.txt' -d /tmp/tpl
+            cp -r /tmp/tpl/templates/. "$DEST"/
+          fi
+          ls -la "$DEST"
 
       - name: Siapkan keystore debug dan setting Android
         run: |
