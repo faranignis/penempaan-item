@@ -62,6 +62,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	player.frozen = ui.panel_open
 	if in_wild and not ui.panel_open:
 		GS.advance(delta * 0.04)
 	_update_interact()

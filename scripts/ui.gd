@@ -330,12 +330,21 @@ func _process(delta: float) -> void:
 		weapon_label.text = "Senjata: tangan kosong"
 	else:
 		weapon_label.text = "Senjata: %s (dur %d)" % [w["name"], w["dur"]]
+	touch.enabled = not panel_open
 	if _mg_active:
 		_mg_t += delta * (0.7 + _mg_round * 0.18)
 		_mg_marker.position.x = pingpong(_mg_t, 1.0) * (BAR_W - 8.0)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and panel_open and mg_root == null:
+		close_panel()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if panel_open and mg_root == null and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		close_panel()
+		return
 	if _mg_active and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		_mg_hit()
 
@@ -353,7 +362,14 @@ func _open_panel(title: String) -> VBoxContainer:
 	panel = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(820, 560)
 	root.add_child(panel)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -410
+	panel.offset_right = 410
+	panel.offset_top = -290
+	panel.offset_bottom = 290
 	var m := MarginContainer.new()
 	for s in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + s, 16)
@@ -361,11 +377,17 @@ func _open_panel(title: String) -> VBoxContainer:
 	panel_box = VBoxContainer.new()
 	panel_box.add_theme_constant_override("separation", 10)
 	m.add_child(panel_box)
+	var head := HBoxContainer.new()
+	panel_box.add_child(head)
 	var t := Label.new()
 	t.text = title
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_theme_font_size_override("font_size", 32)
 	t.add_theme_color_override("font_color", Color(1, 0.8, 0.35))
-	panel_box.add_child(t)
+	head.add_child(t)
+	var xb := _btn("X", close_panel)
+	xb.custom_minimum_size = Vector2(76, 56)
+	head.add_child(xb)
 	if not panel_open:
 		panel_open = true
 		touch.enabled = false
