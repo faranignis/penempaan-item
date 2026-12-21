@@ -19,12 +19,14 @@ const MAT_NAMES := {"besi": "Besi", "kayu": "Kayu", "kulit": "Kulit", "perak": "
 const ARTIFACT_NAMES := ["Palu Api Kuno", "Cincin Raja Besi", "Inti Naga Padam", "Sarung Tangan Dewa Tempa", "Mahkota Bara"]
 const NPC_NAMES := ["Bram", "Sari", "Dewa", "Laras", "Joko", "Mira", "Raden", "Tika"]
 const WEAPON_TYPES := ["pedang", "belati", "kapak", "tombak"]
+const MAT_PRICE := {"besi": 12, "kayu": 6, "kulit": 10, "perak": 40}
 
 var gold := 150
 var day := 1
 var hour := 8.0
 var level := 1
 var xp := 0
+var nickname := "Pandai Besi"
 var mats := {"besi": 6, "kayu": 3, "kulit": 0, "perak": 0}
 var items: Array = []
 var customers: Array = []
@@ -78,6 +80,16 @@ func add_xp(n: int) -> void:
 			if int(RECIPES[rn]["level"]) == level:
 				message.emit("Resep baru terbuka: %s" % rn)
 	changed.emit()
+
+
+func buy_mat(k: String, n: int) -> String:
+	var cost: int = int(MAT_PRICE[k]) * n
+	if gold < cost:
+		return "Emas tidak cukup."
+	gold -= cost
+	mats[k] = int(mats.get(k, 0)) + n
+	changed.emit()
+	return "Beli %d %s: -%d emas" % [n, MAT_NAMES[k], cost]
 
 
 func mats_text(m: Dictionary) -> String:
@@ -327,7 +339,7 @@ func finish_repair(cid: int, avg: float) -> String:
 
 # ---------- Simpan / muat ----------
 func save_game() -> void:
-	var data := {"gold": gold, "day": day, "hour": hour, "level": level, "xp": xp, "mats": mats, "items": items, "next_id": _next_id}
+	var data := {"gold": gold, "day": day, "hour": hour, "level": level, "xp": xp, "nickname": nickname, "mats": mats, "items": items, "next_id": _next_id}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -347,6 +359,7 @@ func load_game() -> bool:
 	hour = float(parsed.get("hour", 8.0))
 	level = int(parsed.get("level", 1))
 	xp = int(parsed.get("xp", 0))
+	nickname = str(parsed.get("nickname", "Pandai Besi"))
 	_next_id = int(parsed.get("next_id", 1000))
 	mats = {"besi": 0, "kayu": 0, "kulit": 0, "perak": 0}
 	var pm: Dictionary = parsed.get("mats", {})

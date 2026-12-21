@@ -16,6 +16,13 @@ var npc_root: Node3D
 var monsters_root: Node3D
 var interacts: Array = []
 var current_interact := ""
+var forge_cam: Camera3D
+var hammer_pivot: Node3D
+var piece: Node3D
+var sparks: CPUParticles3D
+var forge_mode := false
+const HAMMER_REST := Vector3(0.7, 0.3, 0.0)
+const ANVIL_TOP := Vector3(-3.5, 0.72, -9.0)
 
 
 func _ready() -> void:
@@ -44,6 +51,9 @@ func _ready() -> void:
 	ui.move_changed.connect(func(v): player.move_input = v)
 	ui.look_delta.connect(func(dx): player.cam_yaw -= dx * 0.008)
 	ui.panel_changed.connect(func(open): player.frozen = open)
+	ui.forge_view.connect(_on_forge_view)
+	ui.forge_hit.connect(_on_forge_hit)
+	_build_forge_view()
 
 	ui.set_hp(player.hp, player.max_hp)
 	_rebuild_npcs()
@@ -56,6 +66,7 @@ func _process(delta: float) -> void:
 		GS.advance(delta * 0.04)
 	_update_interact()
 	ui.set_attack_visible(in_wild)
+	ui.set_objective(_objective())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -66,6 +77,147 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_action()
 		elif event.keycode == KEY_SPACE and in_wild:
 			player.attack()
+
+
+# ---------- mode menempa (kamera orang pertama ala The Forge) ----------
+func _build_forge_view() -> void:
+	forge_cam = Camera3D.new()
+	forge_cam.fov = 70.0
+	add_child(forge_cam)
+	forge_cam.look_at_from_position(Vector3(-3.5, 1.65, -7.7), Vector3(-3.5, 0.5, -9.0))
+	# palu + lengan (viewmodel) menempel di kamera
+	hammer_pivot = Node3D.new()
+	hammer_pivot.position = Vector3(0.34, -0.34, -0.5)
+	hammer_pivot.rotation = HAMMER_REST
+	forge_cam.add_child(hammer_pivot)
+	Builder.box(hammer_pivot, Vector3(0.13, 0.13, 0.34), Vector3(0, 0, 0.08), Color(0.75, 0.3, 0.2))
+	Builder.box(hammer_pivot, Vector3(0.14, 0.14, 0.12), Vector3(0, 0, -0.1), Color(0.9, 0.72, 0.55))
+	Builder.box(hammer_pivot, Vector3(0.05, 0.05, 0.5), Vector3(0, 0, -0.3), Color(0.4, 0.27, 0.15))
+	Builder.box(hammer_pivot, Vector3(0.18, 0.12, 0.12), Vector3(0, 0, -0.56), Color(0.6, 0.62, 0.66))
+	# percikan api
+	sparks = CPUParticles3D.new()
+	sparks.position = ANVIL_TOP + Vector3(0, 0.05, 0)
+	sparks.emitting = false
+	sparks.one_shot = true
+	sparks.amount = 28
+	sparks.lifetime = 0.55
+	sparks.explosiveness = 1.0
+	sparks.direction = Vector3(0, 1, 0)
+	sparks.spread = 70.0
+	sparks.initial_velocity_min = 2.0
+	sparks.initial_velocity_max = 4.5
+	sparks.gravity = Vector3(0, -9.0, 0)
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.03, 0.03, 0.03)
+	sm.material = Builder.mat(Color(1, 0.7, 0.2), 3.0)
+	sparks.mesh = sm
+	add_child(sparks)
+
+
+func _on_forge_view(on: bool, type: String, progress: float) -> void:
+	forge_mode = on
+	if on:
+		player.vis.visible = false
+		_set_piece(type, progress)
+		hammer_pivot.rotation = HAMMER_REST
+		forge_cam.make_current()
+	else:
+		player.vis.visible = true
+		if piece != null:
+			piece.queue_free()
+			piece = null
+		player.cam.make_current()
+
+
+func _set_piece(type: String, progress: float) -> void:
+	if piece != null:
+		piece.queue_free()
+	piece = Node3D.new()
+	piece.position = ANVIL_TOP
+	add_child(piece)
+	var steel := Color(0.72, 0.74, 0.8)
+	var wood := Color(0.45, 0.3, 0.17)
+	match type:
+		"pedang":
+			Builder.box(piece, Vector3(0.95, 0.03, 0.11), Vector3(0.1, 0.015, 0), steel)
+			Builder.box(piece, Vector3(0.06, 0.04, 0.34), Vector3(-0.38, 0.02, 0), steel)
+			Builder.box(piece, Vector3(0.22, 0.05, 0.06), Vector3(-0.52, 0.025, 0), wood)
+		"belati":
+			Builder.box(piece, Vector3(0.5, 0.03, 0.09), Vector3(0.1, 0.015, 0), steel)
+			Builder.box(piece, Vector3(0.05, 0.04, 0.22), Vector3(-0.17, 0.02, 0), steel)
+			Builder.box(piece, Vector3(0.16, 0.05, 0.05), Vector3(-0.27, 0.025, 0), wood)
+		"kapak":
+			Builder.box(piece, Vector3(0.9, 0.05, 0.05), Vector3(-0.05, 0.025, 0), wood)
+			Builder.box(piece, Vector3(0.12, 0.04, 0.3), Vector3(0.3, 0.02, 0), steel)
+		"perisai":
+			Builder.cyl(piece, 0.34, 0.34, 0.04, Vector3(0, 0.02, 0), steel, 12)
+			Builder.cyl(piece, 0.08, 0.08, 0.06, Vector3(0, 0.04, 0), wood, 8)
+		"tombak":
+			Builder.box(piece, Vector3(1.3, 0.04, 0.04), Vector3(-0.1, 0.02, 0), wood)
+			Builder.box(piece, Vector3(0.22, 0.03, 0.1), Vector3(0.62, 0.015, 0), steel)
+		_:
+			var gem := Builder.box(piece, Vector3(0.28, 0.28, 0.28), Vector3(0, 0.15, 0), Color(0.3, 0.6, 1.0))
+			gem.rotation = Vector3(0.6, 0.8, 0.3)
+	_update_piece(progress)
+
+
+func _update_piece(p: float) -> void:
+	if piece == null:
+		return
+	var heat := 1.0 - clampf(p, 0.0, 1.0)
+	for c in piece.get_children():
+		if c is MeshInstance3D:
+			var m: StandardMaterial3D = c.material_override
+			if not c.has_meta("orig"):
+				c.set_meta("orig", m.albedo_color)
+			var base: Color = c.get_meta("orig")
+			if base.b > 0.9 and base.r < 0.4:
+				continue
+			m.emission_enabled = heat > 0.05
+			m.emission = Color(1.0, 0.4, 0.05)
+			m.emission_energy_multiplier = 3.0 * heat
+			m.albedo_color = base.lerp(Color(1.0, 0.45, 0.1), heat * 0.8)
+	piece.scale.x = lerpf(0.6, 1.0, clampf(p, 0.0, 1.0))
+
+
+func _on_forge_hit(score: float, round_idx: int, rounds: int) -> void:
+	var tw := create_tween()
+	tw.tween_property(hammer_pivot, "rotation:x", -0.45, 0.08)
+	tw.tween_callback(_hit_fx.bind(score))
+	tw.tween_property(hammer_pivot, "rotation:x", HAMMER_REST.x, 0.22)
+	_update_piece(float(round_idx) / float(rounds))
+
+
+func _hit_fx(score: float) -> void:
+	sparks.amount = 8 + int(score * 0.3)
+	sparks.restart()
+	sparks.emitting = true
+	forge_cam.v_offset = 0.05
+	var tw := create_tween()
+	tw.tween_property(forge_cam, "v_offset", 0.0, 0.18)
+
+
+func _objective() -> String:
+	if in_wild:
+		return "Berburu: kalahkan monster untuk bahan dan artefak. Pulang lewat batu biru."
+	for it in GS.items:
+		if it["artifact"] and int(it["dur"]) < 50:
+			return "Ada artefak rusak di Tas! Perbaiki di Landasan supaya bernilai tinggi."
+	if GS.customers.size() > 0:
+		return "%d pelanggan menunggu di Meja. Butuh barang? Tempa di Landasan." % GS.customers.size()
+	return "Tidak ada pelanggan. Tidur di kasur untuk hari baru, atau berburu di Hutan."
+
+
+func _station_label(text: String, pos: Vector3) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 44
+	l.pixel_size = 0.008
+	l.outline_size = 14
+	l.modulate = Color(1, 0.85, 0.4)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = pos
+	add_child(l)
 
 
 # ---------- interaksi ----------
@@ -270,6 +422,7 @@ func _build_village() -> void:
 	Builder.box(self, Vector3(1.1, 0.18, 0.45), Vector3(-3.5, 0.59, -9), Color(0.45, 0.46, 0.5))
 	Builder.box(self, Vector3(0.4, 0.14, 0.3), Vector3(-2.8, 0.59, -9), Color(0.45, 0.46, 0.5))
 	_add_interact("forge", Vector3(-3.5, 0, -7.6), false, true)
+	_station_label("LANDASAN", Vector3(-3.5, 2.0, -9.0))
 	# tungku
 	Builder.box(self, Vector3(2.2, 1.1, 1.3), Vector3(-5.6, 0.55, -12.0), Color(0.4, 0.4, 0.43), true)
 	Builder.box(self, Vector3(1.4, 0.15, 0.8), Vector3(-5.6, 1.15, -12.0), Color(1.0, 0.5, 0.1), false, 2.5)
@@ -284,11 +437,14 @@ func _build_village() -> void:
 	Builder.box(self, Vector3(5, 1.0, 0.8), Vector3(4.0, 0.5, -5.2), Color(0.5, 0.35, 0.2), true)
 	Builder.box(self, Vector3(5.3, 0.1, 1.1), Vector3(4.0, 1.05, -5.2), Color(0.62, 0.45, 0.28))
 	_add_interact("counter", Vector3(3.0, 0, -3.8), false, false)
+	_station_label("MEJA PELAYANAN", Vector3(4.0, 2.3, -5.2))
 	# kasur
 	Builder.box(self, Vector3(1.4, 0.4, 2.4), Vector3(5.6, 0.2, -11.6), Color(0.45, 0.3, 0.18), true)
 	Builder.box(self, Vector3(1.3, 0.2, 2.2), Vector3(5.6, 0.5, -11.6), Color(0.75, 0.25, 0.25))
 	Builder.box(self, Vector3(1.0, 0.15, 0.5), Vector3(5.6, 0.65, -12.4), Color(0.95, 0.95, 0.95))
 	_add_interact("bed", Vector3(4.2, 0, -10.0), false, true)
+	_station_label("KASUR", Vector3(5.6, 1.7, -11.6))
+	_station_label("TUNGKU", Vector3(-5.6, 2.2, -11.4))
 	# pedang pajangan di dinding
 	for i in 3:
 		var x := -1.2 + i * 1.6
@@ -357,3 +513,4 @@ func _build_wild() -> void:
 	Builder.box(self, Vector3(1.6, 1.6, 1.6), WILD + Vector3(0, 0.8, 36), Color(0.5, 0.5, 0.55), true)
 	Builder.box(self, Vector3(0.6, 1.2, 0.6), WILD + Vector3(0, 2.2, 36), Color(0.3, 0.6, 1.0), false, 2.5)
 	_add_interact("home", WILD + Vector3(0, 0, 33.6), true, true)
+	_station_label("PULANG", WILD + Vector3(0, 3.4, 36))

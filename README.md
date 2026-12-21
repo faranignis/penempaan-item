@@ -6,7 +6,9 @@ kode (kotak/silinder), tidak ada aset pihak lain.
 
 ## Cara main
 - Kiri layar: joystick. Kanan layar: geser untuk memutar kamera. (PC: WASD, panah kiri/kanan, E aksi, Spasi serang)
-- Landasan: tempa (minigame timing 5 pukulan) dan perbaiki barang sendiri.
+- Landasan: tempa dan perbaiki barang. Saat menempa, kamera pindah ke sudut pandang orang pertama (FPS):
+  ketuk layar/tombol PALU saat penanda ada di zona emas, 5 pukulan (servis 3 pukulan).
+- HUD kiri: nama, level, HP, tombol Toko (beli bahan) dan Tas, lalu daftar bahan.
 - Meja: pelanggan yang mau beli (butuh jenis + kualitas minimal) atau minta servis.
 - Kasur: tidur untuk hari baru dan pelanggan baru. Simpan otomatis.
 - Gerbang Hutan: berburu. Senjata buatanmu dipakai otomatis dan durabilitasnya turun.
